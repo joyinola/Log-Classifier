@@ -1,0 +1,63 @@
+{
+  "accuracy": 0.875,
+  "macro": {
+    "precision": 0.8958333333333333,
+    "recall": 0.875,
+    "f1": 0.8714285714285714
+  },
+  "weighted": {
+    "precision": 0.9097222222222222,
+    "recall": 0.875,
+    "f1": 0.8797619047619047
+  },
+  "per_class": {
+    "RC-01": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 3.0
+    },
+    "RC-02": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 3.0
+    },
+    "RC-03": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 3.0
+    },
+    "RC-04": {
+      "precision": 1.0,
+      "recall": 0.6666666666666666,
+      "f1": 0.8,
+      "support": 3.0
+    },
+    "RC-05": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 4.0
+    },
+    "RC-06": {
+      "precision": 0.6666666666666666,
+      "recall": 1.0,
+      "f1": 0.8,
+      "support": 2.0
+    },
+    "RC-07": {
+      "precision": 0.5,
+      "recall": 0.6666666666666666,
+      "f1": 0.5714285714285714,
+      "support": 3.0
+    },
+    "RC-08": {
+      "precision": 1.0,
+      "recall": 0.6666666666666666,
+      "f1": 0.8,
+      "support": 3.0
+    }
+  }
+}

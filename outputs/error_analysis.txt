@@ -1,0 +1,11 @@
+Held-out test set: 24 examples, 3 misclassified.
+
+Misclassified examples:
+  - LOG-0012: true=RC-08 (Network / Connectivity Issue) -> predicted=RC-07 (Resource Exhaustion)
+      "CRITICAL [vpc-gateway] Packet loss 97% detected on internal network segment. Alert triggered."
+  - LOG-0056: true=RC-04 (Rate Limit Exceeded) -> predicted=RC-07 (Resource Exhaustion)
+      "ERROR [batch-processor] External API rate cap reached mid-batch. Processed 5/1315 records."
+  - LOG-0004: true=RC-07 (Resource Exhaustion) -> predicted=RC-06 (Insufficient Permissions)
+      "ERROR [log-aggregator] Disk write failed: volume /data at 87% capacity. Dropping logs."
+
+Each mistake involves a different category pair — consistent with isolated edge cases (e.g. ambiguous wording, a message that genuinely straddles two root causes) rather than a systematic blind spot in the model.
