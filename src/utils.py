@@ -3,7 +3,7 @@ import re
 
 def extract_log_context(log_message):
     status_match = re.search(r"\b([1-5]\d{2})\b", log_message)
-    service_match = re.search(r"\[([^\]]+)\]", log_message)
+    service_match = re.search(r"\[([^\]]+)\]", log_message)  # captures the first bracketed token which is typically the service name
     severity_match = re.search(r"^(CRITICAL|ERROR|WARN|INFO)", log_message)
 
     return {

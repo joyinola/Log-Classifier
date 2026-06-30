@@ -30,7 +30,6 @@ def stratified_split(df: pd.DataFrame):
     return train_df.reset_index(drop=True), test_df.reset_index(drop=True)
 
 
-
 if __name__ == "__main__":
     df = load_raw_dataset()
     print(f"Loaded {len(df)} log entries across {df['root_cause_label'].nunique()} categories")

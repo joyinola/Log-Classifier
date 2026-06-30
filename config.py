@@ -29,17 +29,17 @@ TFIDF_PARAMS = dict(
     ngram_range=(1, 2),
     min_df=1,
     max_df=0.95,
-    sublinear_tf=True,
+    sublinear_tf=True,  # log scaling dampens the effect of very high frequency terms
 )
 
 LOGREG_PARAMS = dict(
     max_iter=2000,
-    class_weight="balanced",
+    class_weight="balanced",  # adjusts per-class weights inversely proportional to frequency to handle imbalance
     C=2.0,
     random_state=RANDOM_SEED,
 )
 
-CONFIDENCE_THRESHOLD = 0.55
+CONFIDENCE_THRESHOLD = 0.55  # predictions below this value are flagged for human review
 
  
 # LLM-powered summarizer

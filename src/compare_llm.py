@@ -21,6 +21,7 @@ def get_edge_case_log_messages(n=5):
 
     df = df.copy()
     df["model_confidence"] = top_confidence
+    # lowest confidence rows are the most ambiguous cases and best reveal disagreements between the two approaches
     lowest_confidence_rows = df.sort_values("model_confidence").head(n)
 
     return lowest_confidence_rows["log_message"].tolist()

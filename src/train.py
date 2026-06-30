@@ -22,6 +22,7 @@ def run_cross_validation(df) -> dict:
     X = df["log_message"].values
     y = df["root_cause_label"].values
 
+    # pipeline ensures the vectorizer is refit on each fold so test vocabulary cannot leak into training
     pipe = Pipeline([
         ("tfidf", TfidfVectorizer(**config.TFIDF_PARAMS)),
         ("clf", LogisticRegression(**config.LOGREG_PARAMS)),

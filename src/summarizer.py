@@ -111,6 +111,7 @@ def build_llm_summary(log_message, classification_result, label_meta):
         return build_template_summary(log_message, classification_result, label_meta)
     
 def summarize(log_message, classification_result, label_meta):
+    # prefer LLM summary when API key is configured, fall back to rule based template otherwise
     if config.ANTHROPIC_API_KEY:
         return build_llm_summary(log_message, classification_result, label_meta)
     else:

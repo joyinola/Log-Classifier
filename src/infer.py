@@ -22,7 +22,7 @@ def predict_single(message, vectorizer, classifier):
     return predicted_label, confidence, probabilities, classes
 
 def get_top_k_candidates(probabilities, classes, k=3):
-    ranked_indices = np.argsort(probabilities)[::-1]
+    ranked_indices = np.argsort(probabilities)[::-1]  # argsort is ascending so reverse to rank by highest probability first
     top_indices = ranked_indices[:k]
 
     candidates = []

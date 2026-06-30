@@ -3,7 +3,7 @@ import config
 import pandas as pd
 from sklearn.metrics import classification_report, confusion_matrix, accuracy_score, precision_recall_fscore_support
 
-import matplotlib; matplotlib.use("Agg")
+import matplotlib; matplotlib.use("Agg")  # Agg backend renders figures to file without requiring a display or GUI
 import matplotlib.pyplot as plt
 import seaborn as sns
 
