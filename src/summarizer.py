@@ -118,6 +118,41 @@ def summarize(log_message, classification_result, label_meta):
         return build_template_summary(log_message, classification_result, label_meta)
     
 
+def run_summarize(message):
+    vectorizer, classifier = load_model()
+    classification_result = classify_log_entry(message, vectorizer, classifier)
+    label_meta = load_label_metadata()
+
+    print(f"Predicted root cause: {classification_result['predicted_label']}  "
+          f"(confidence: {classification_result['confidence']:.3f})\n")
+
+    summary = summarize(message, classification_result, label_meta)
+    print(format_summary_for_display(summary))
+
+
+def run_hybrid_infer(message):
+    # deferred import avoids circular dependency at module load time
+    from src.infer import classify_with_routing
+
+    if not config.ANTHROPIC_API_KEY:
+        print("Warning: ANTHROPIC_API_KEY not set. Flagged predictions will fall back to the local model.\n")
+
+    vectorizer, classifier = load_model()
+    label_meta = load_label_metadata()
+    result = classify_with_routing(message, vectorizer, classifier, label_meta)
+
+    print(f"Predicted:    {result['predicted_label']}")
+    print(f"Confidence:   {result['confidence']:.3f}")
+    print(f"Needs review: {result['needs_review']}")
+    print(f"Routed to:    {result['routed_to']}")
+    if result.get("llm_reasoning"):
+        print(f"LLM reasoning: {result['llm_reasoning']}")
+    print(f"Top candidates: {result['top_candidates']}\n")
+
+    summary = summarize(message, result, label_meta)
+    print(format_summary_for_display(summary))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate a structured summary for a log entry")
     parser.add_argument("--input", type=str, required=True, help="A single log message to summarize")

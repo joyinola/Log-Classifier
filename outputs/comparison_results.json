@@ -1,0 +1,196 @@
+{
+  "metrics": {
+    "local": {
+      "accuracy": 0.875,
+      "macro_precision": 0.8958333333333333,
+      "macro_recall": 0.875,
+      "macro_f1": 0.8714285714285714
+    },
+    "zero_shot_llm": {
+      "accuracy": 1.0,
+      "macro_precision": 1.0,
+      "macro_recall": 1.0,
+      "macro_f1": 1.0
+    },
+    "hybrid": {
+      "accuracy": 1.0,
+      "macro_precision": 1.0,
+      "macro_recall": 1.0,
+      "macro_f1": 1.0
+    }
+  },
+  "routing_breakdown": {
+    "local": 21,
+    "llm": 3
+  },
+  "rows": [
+    {
+      "true_label": "RC-05",
+      "local_pred": "RC-05",
+      "llm_pred": "RC-05",
+      "hybrid_pred": "RC-05",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-06",
+      "local_pred": "RC-06",
+      "llm_pred": "RC-06",
+      "hybrid_pred": "RC-06",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-05",
+      "local_pred": "RC-05",
+      "llm_pred": "RC-05",
+      "hybrid_pred": "RC-05",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-08",
+      "local_pred": "RC-08",
+      "llm_pred": "RC-08",
+      "hybrid_pred": "RC-08",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-03",
+      "local_pred": "RC-03",
+      "llm_pred": "RC-03",
+      "hybrid_pred": "RC-03",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-01",
+      "local_pred": "RC-01",
+      "llm_pred": "RC-01",
+      "hybrid_pred": "RC-01",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-03",
+      "local_pred": "RC-03",
+      "llm_pred": "RC-03",
+      "hybrid_pred": "RC-03",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-01",
+      "local_pred": "RC-01",
+      "llm_pred": "RC-01",
+      "hybrid_pred": "RC-01",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-04",
+      "local_pred": "RC-04",
+      "llm_pred": "RC-04",
+      "hybrid_pred": "RC-04",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-05",
+      "local_pred": "RC-05",
+      "llm_pred": "RC-05",
+      "hybrid_pred": "RC-05",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-08",
+      "local_pred": "RC-07",
+      "llm_pred": "RC-08",
+      "hybrid_pred": "RC-08",
+      "routed_to": "llm"
+    },
+    {
+      "true_label": "RC-08",
+      "local_pred": "RC-08",
+      "llm_pred": "RC-08",
+      "hybrid_pred": "RC-08",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-02",
+      "local_pred": "RC-02",
+      "llm_pred": "RC-02",
+      "hybrid_pred": "RC-02",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-03",
+      "local_pred": "RC-03",
+      "llm_pred": "RC-03",
+      "hybrid_pred": "RC-03",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-07",
+      "local_pred": "RC-07",
+      "llm_pred": "RC-07",
+      "hybrid_pred": "RC-07",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-05",
+      "local_pred": "RC-05",
+      "llm_pred": "RC-05",
+      "hybrid_pred": "RC-05",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-06",
+      "local_pred": "RC-06",
+      "llm_pred": "RC-06",
+      "hybrid_pred": "RC-06",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-04",
+      "local_pred": "RC-07",
+      "llm_pred": "RC-04",
+      "hybrid_pred": "RC-04",
+      "routed_to": "llm"
+    },
+    {
+      "true_label": "RC-02",
+      "local_pred": "RC-02",
+      "llm_pred": "RC-02",
+      "hybrid_pred": "RC-02",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-02",
+      "local_pred": "RC-02",
+      "llm_pred": "RC-02",
+      "hybrid_pred": "RC-02",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-04",
+      "local_pred": "RC-04",
+      "llm_pred": "RC-04",
+      "hybrid_pred": "RC-04",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-07",
+      "local_pred": "RC-07",
+      "llm_pred": "RC-07",
+      "hybrid_pred": "RC-07",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-01",
+      "local_pred": "RC-01",
+      "llm_pred": "RC-01",
+      "hybrid_pred": "RC-01",
+      "routed_to": "local"
+    },
+    {
+      "true_label": "RC-07",
+      "local_pred": "RC-06",
+      "llm_pred": "RC-07",
+      "hybrid_pred": "RC-07",
+      "routed_to": "llm"
+    }
+  ]
+}

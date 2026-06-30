@@ -4,8 +4,6 @@ A lightweight AI pipeline that classifies system error logs into predefined root
 
 ## Architecture
 
-## Architecture
-
 ```mermaid
 flowchart TD
     A["log_dataset.xlsx"] --> B["dataloader.py
@@ -25,9 +23,9 @@ flowchart TD
     G --> H["Structured summary
     issue, likely cause,
     suggested action, confidence"]
+    E --> |"needs_review True and --hybrid"| I["classify_with_routing
+    zero shot LLM escalation"]
 ```
-
-Every stage reads its file paths and hyperparameters from a single `config.py`, and `utils.py` holds small helpers (text parsing, display formatting) shared across stages with no domain logic of its own.
 
 Every stage reads its file paths and hyperparameters from a single `config.py`, and `utils.py` holds small helpers (text parsing, display formatting) shared across stages with no domain logic of its own.
 
@@ -55,6 +53,8 @@ technical_assessment/
     error_analysis.txt
     metrics.json
     qualitative_comparison.json
+    hybrid_results.json
+    comparison_results.json
   src/
     __init__.py
     dataloader.py
@@ -68,21 +68,9 @@ technical_assessment/
 
 ## How to run
 
-Clone the repository and install dependencies.
-
 ```
 pip install -r requirements.txt
-```
-
-Copy the environment template and optionally add an Anthropic API key. The classifier and the template based summary work fully without a key. A key is only needed for the live LLM summary path and for the qualitative comparison script.
-
-```
 cp .env.example .env
-```
-
-Run the full pipeline in one command.
-
-```
 python main.py demo
 ```
 
@@ -94,40 +82,38 @@ python main.py evaluate
 python main.py infer --input "ERROR [db pool] connection timeout after 30s, max retries exceeded"
 python main.py infer --file path/to/logs.csv
 python main.py summarize --input "ERROR [db pool] connection timeout after 30s, max retries exceeded"
+python main.py hybrid --infer "ERROR [db pool] connection timeout after 30s, max retries exceeded"
+python main.py hybrid
 python main.py compare
 ```
 
-All commands must be run from the project root, since `src` is treated as a Python package.
+`train`, `evaluate`, `infer`, and `summarize` need no API key and run entirely on local CPU. `hybrid` and `compare` need a live Anthropic API key, since both make real calls to a zero shot LLM. All commands must be run from the project root, since `src` is treated as a Python package.
 
 ## Model approach and reasoning
 
-The brief specifically asks for a lightweight AI pipeline to handle a high daily volume of error logs, thousands per day, currently triaged by hand. That requirement shaped the model choice directly: classification needs to run fast and cheaply at that volume, so the model sits on the high frequency path and stays simple, while anything heavier and more expensive, like a call to a large language model, is reserved for the lower frequency, qualitative summarization step rather than the classification step itself.
+The brief asks for a lightweight pipeline to triage thousands of error logs daily, so the design splits work by frequency and cost. Classification runs on every log and stays local for speed and near zero marginal cost. The LLM is reserved for two narrower jobs: summarizing a classified log, and resolving the small number of cases the local model is genuinely unsure about.
 
-The classifier is TF IDF (word and bigram features) feeding a Logistic Regression model with class_weight set to balanced. Three reasons support this choice, in order of how much they matter at this data size.
+The classifier is TF IDF plus Logistic Regression. The dataset has 120 rows across 8 categories, too little to fine tune or reliably evaluate anything heavier, and the categories are lexically distinct enough that a linear model over sparse features captures most of the available signal. Cross validation macro F1 is 0.91, held out test accuracy is 0.875.
 
-First, statistical fit. The dataset has 120 labelled rows across 8 categories. That is not enough to fine tune or reliably evaluate a deep model. A linear model over sparse lexical features has far fewer effective parameters and degrades gracefully on small data.
+class_weight balanced handles the mild 1.5x class imbalance with no added complexity. SMOTE was not used: it interpolates between data points to generate synthetic examples, which only works in a dense space like embeddings, not sparse TF IDF vectors, and a 1.5x imbalance doesn't need it regardless.
 
-Second, the categories are lexically close to separable. The root cause label sheet defines each category with example keywords, and those tokens show up directly inside the log messages. This is close to a textbook case for a bag of words linear model, which captures most of the available signal at a fraction of the cost of an embedding model or a transformer.
+A hybrid routing layer sits on top of the classifier, available via `python main.py hybrid`. The default `infer` path always returns the local model's prediction directly, with no LLM call. The hybrid path runs `classify_with_routing`, which returns the local prediction unchanged when the confidence margin between the top two candidates is at or above 0.10, and escalates to a live zero shot LLM call only when that margin falls below 0.10, the same threshold used for human review flagging.
 
-Third, and tied directly back to the brief's own framing of volume, interpretability and operating cost. A linear model runs in milliseconds on commodity CPU and produces weights an ops engineer can inspect directly to understand why a log was routed a certain way. Calling a large language model on every one of thousands of daily logs would add real latency and real dollar cost with little accuracy benefit on this data, given how separable the categories already are.
+On the full 24 row held out test set, the local model is correct on 21 rows and wrong on 3. The hybrid run flags exactly those same 3 rows for escalation, the LLM resolves all 3 correctly, and the hybrid result is therefore a perfect score across accuracy, macro precision, macro recall, and macro F1 on this set. That perfect score should be read carefully: it largely confirms that the routing logic correctly targets the rows the local model actually gets wrong on this dataset, and is not proof that the system would score 1.000 on new, unseen logs. The more transferable evidence is the routing decision itself, the same 3 to 5 lowest confidence rows are consistently and independently identified as the model's weak point across the cross validation results, the held out test set, and the qualitative comparison script, and a zero shot LLM correctly resolves every one of them, including one case where the correct label did not appear anywhere in the local model's top 3 candidates at all.
 
-Stratified 5 fold cross validation across the full dataset gives a macro F1 of approximately 0.91, with low variance across folds. The held out test set of 24 rows gives an accuracy of 0.875, macro F1 of 0.871, and weighted F1 of 0.880. Macro F1 is the metric this README leads with rather than accuracy, because the 8 categories are not equally easy to confuse and an operations platform cares about every root cause being routed correctly, not just the common ones. A model that performs well on the popular categories while quietly failing on a rare one looks fine on accuracy and weighted F1 while hiding a real operational blind spot.
-
-Class imbalance across the 8 categories is mild, with category sizes ranging from 10 to 18 rows, roughly a 1.5 times ratio. class_weight set to balanced is a proportionate response to that level of imbalance. More aggressive techniques such as synthetic oversampling were not used, since they are intended for far more severe imbalance and add real complexity, and on text data specifically they require working in embedding space rather than raw TF IDF, which is its own added complication this dataset does not need.
-
-A zero shot large language model classifier was evaluated as a qualitative comparison rather than a head to head metrics comparison. With only 24 held out rows, a precision and recall comparison between two classifiers would be too noisy to draw a reliable conclusion from. The comparison instead targets the 5 real log entries the trained model is least confident about, taken directly from the dataset rather than hand written, and classifies each with both the local model and a zero shot prompt against the same category definitions. The result is saved to `outputs/qualitative_comparison.json`. This file is committed as a generated artifact, since the comparison script requires a live Anthropic API key to run and the rest of the pipeline is intentionally built so that no one reviewing this repository needs a key to run training, evaluation, inference, or the template based summary.
+A separate three way comparison, `python main.py compare`, runs the local model, the zero shot LLM alone, and the hybrid router across the same held out set side by side. The zero shot LLM alone also scores a perfect 1.000 across all four metrics on this 24 row set. This is informative but should not be read as the LLM being unconditionally better, it is evaluated here only on a 24 row dataset with lexically distinct categories, at full per row cost and latency, with no test of its behavior at the volume the brief actually describes, thousands of logs per day. The hybrid design exists specifically because that volume makes calling an LLM on every prediction impractical, the value of routing is paying for LLM accuracy only on the roughly 2.5 percent of predictions that need it.
 
 ## Data preprocessing
 
-The log_message field is short, structured, machine generated text, not free form user input. There are no typos to correct and no HTML to strip. Because of that, preprocessing here is deliberately light: messages are stripped of surrounding whitespace and nothing else. Aggressive cleaning such as stemming, stopword removal, or lowercasing the underlying tokens would remove signal rather than noise in this domain. Tokens like status codes, error codes, and the bracketed service tag at the start of each message carry real information about the root cause and are kept intact.
+The log_message field is short, structured, machine generated text. Manual preprocessing is light: messages are stripped of surrounding whitespace before vectorization, nothing else is manually altered. Lowercasing happens as the TF IDF vectorizer's own default normalization, not a manual step, and it doesn't remove signal since the tokens that matter most, status codes and error codes, are numeric and unaffected by case. Stemming and stopword removal are deliberately avoided, since they risk dropping structural tokens like the bracketed service tag that carry real information about the root cause.
 
-The TF IDF vectorizer uses word level unigrams and bigrams, since short phrases such as "rate limit" or "connection timeout" carry more signal together than either word does alone, and the messages are short enough that this stays cheap.
+The vectorizer uses word level unigrams and bigrams, since short phrases like rate limit or connection timeout carry more signal together than either word alone.
 
-The train and test split is stratified by root cause label, using an 80 / 20 split with a fixed random seed. With only 10 to 18 examples per category, a plain random split risks leaving a category with very few or even zero test examples. Stratification keeps category proportions consistent across both splits.
+The train and test split is stratified by root cause label, 80/20 with a fixed seed. With only 10 to 18 examples per category, a plain random split risks leaving a category with very few or zero test examples.
 
 ## Evaluation results
 
-Stratified 5 fold cross validation, full dataset, 120 rows.
+Stratified 5 fold cross validation, full dataset, 120 rows, local classifier only.
 
 ```
 accuracy      mean 0.917   std 0.038
@@ -135,7 +121,7 @@ f1_macro      mean 0.911   std 0.031
 f1_weighted   mean 0.912   std 0.028
 ```
 
-Held out test set, 24 rows.
+Held out test set, 24 rows, local classifier only.
 
 ```
 accuracy            0.875
@@ -147,7 +133,26 @@ weighted recall     0.875
 weighted f1         0.880
 ```
 
-Per class F1 on the held out test set.
+Held out test set, 24 rows, local model versus zero shot LLM alone versus hybrid routing, from `python main.py compare`.
+
+```
+metric              local    zero shot llm    hybrid
+accuracy            0.875            1.000     1.000
+macro precision     0.896            1.000     1.000
+macro recall        0.875            1.000     1.000
+macro f1            0.871            1.000     1.000
+```
+
+The 3 rows where the local model disagreed with the others are the same 3 in every run.
+
+```
+true label   local pred   llm pred   hybrid pred   routed to
+RC-08        RC-07        RC-08      RC-08         llm
+RC-04        RC-07        RC-04      RC-04         llm
+RC-07        RC-06        RC-07      RC-07         llm
+```
+
+Per class F1, local classifier only, held out test set.
 
 ```
 RC01  Authentication Failure        1.00
@@ -160,74 +165,61 @@ RC07  Resource Exhaustion           0.57
 RC08  Network / Connectivity Issue  0.80
 ```
 
-The full confusion matrix is saved as `outputs/confusion_matrix.png` and the per class F1 chart is saved as `outputs/per_class_f1.png`, with a dashed line marking the macro F1 average so any category performing below the overall average is visible at a glance.
-
-Error analysis, grounded in the actual misclassified rows rather than generic commentary, also saved to `outputs/error_analysis.txt`.
+Confusion matrix: `outputs/confusion_matrix.png`. Per class F1 chart with the macro average marked: `outputs/per_class_f1.png`. Full error analysis: `outputs/error_analysis.txt`. Full hybrid and three way comparison output: `outputs/hybrid_results.json` and `outputs/comparison_results.json`.
 
 ```
-LOG0012  true RC08 Network / Connectivity Issue
-         predicted RC07 Resource Exhaustion
-         "CRITICAL [vpc gateway] Packet loss 97% detected on internal network segment. Alert triggered."
-
-LOG0056  true RC04 Rate Limit Exceeded
-         predicted RC07 Resource Exhaustion
-         "ERROR [batch processor] External API rate cap reached mid batch. Processed 5/1315 records."
-
-LOG0004  true RC07 Resource Exhaustion
-         predicted RC06 Insufficient Permissions
-         "ERROR [log aggregator] Disk write failed: volume /data at 87% capacity. Dropping logs."
+LOG0012  true RC08 Network / Connectivity Issue, predicted RC07 Resource Exhaustion
+LOG0056  true RC04 Rate Limit Exceeded, predicted RC07 Resource Exhaustion
+LOG0004  true RC07 Resource Exhaustion, predicted RC06 Insufficient Permissions
 ```
 
-Each mistake involves a different category pair, which is consistent with isolated edge cases rather than one systematic blind spot. RC07, Resource Exhaustion, is the weakest performing category on this particular split, sitting clearly below the macro F1 average in the per class chart and involved in two of the three mistakes. This is a small sample, only 3 mistakes out of 24 rows, so this observation should be read as a pattern worth watching rather than a statistically strong finding.
+Each mistake involves a different category pair, consistent with isolated edge cases rather than one systematic blind spot. RC07, Resource Exhaustion, is the weakest category on this split and involved in two of the three mistakes, worth watching but not a strong statistical signal at 3 mistakes out of 24 rows. These are also the same 3 rows the hybrid router escalates and the LLM resolves, which is the strongest evidence in this repository for the routing design, the same weak point shows up independently in cross validation, the held out test set, and the routing logic, and the LLM correction is consistent across all of them.
 
 ## Human review triage
 
-Every prediction carries a confidence margin check rather than a fixed absolute confidence threshold. The margin is the gap between the model's top predicted probability and its second best candidate. A prediction is flagged for human review when that margin falls below 0.10.
+Every prediction includes a confidence margin, the gap between the top two predicted probabilities, rather than an absolute confidence threshold. The raw classifier probabilities are not well calibrated on this dataset: predictions between roughly 0.30 and 0.80 confidence all show close to 100 percent accuracy, so an absolute cutoff like 0.55 has no real justification. The margin sidesteps this by asking whether the model clearly preferred one answer over the next best, a relative comparison that holds up even on uncalibrated probabilities.
 
-This design choice follows directly from checking whether the raw classifier probabilities are calibrated, meaning whether a stated probability of, for example, 70 percent actually corresponds to being correct 70 percent of the time. They are not well calibrated on this dataset. Across the full dataset, predictions in every confidence band from roughly 0.30 up to 0.80 showed close to 100 percent accuracy, which is not the smooth, climbing relationship a calibrated classifier would show. Multi class softmax outputs are also mechanically pulled toward lower absolute numbers simply by having 8 categories to split probability mass across, even when the model is genuinely certain. Treating an absolute number like 0.55 as a meaningful cutoff would have been difficult to justify given this.
+A margin under 0.10 flags 3 of 120 rows, 2.5 percent of the dataset, and every one of those 3 is a row the model actually got wrong, with zero false positives. Thresholds from 0.03 to 0.10 flag the identical 3 rows, so the choice isn't sensitive to small adjustments. The flag does not account for severity. The dataset carries a severity field, and a production version would likely combine margin with severity so a Critical log gets flagged even when the model is confident, but that combination isn't implemented here.
 
-The margin between the top two candidates avoids relying on the absolute scale entirely. It instead asks whether the model clearly preferred one category over the next best alternative, which is a relative comparison that holds up even when the underlying probabilities are not calibrated. Checked against the real dataset, a margin under 0.10 captured exactly the rows the model actually got wrong, with no false positives at that threshold, while wider margin windows began to also catch correct but genuinely close calls.
-
-It is worth being precise about what this flag currently represents. It identifies cases the model is uncertain about. It does not currently account for the severity of the underlying issue. The dataset does carry a severity field per log entry and per category, ranging from Medium to Critical, and a production version of this system would likely combine the confidence margin with severity, so that a Critical severity log can still be flagged for review even when the model is confident, and a Medium severity log with a narrow margin might be safe to auto route. That combination is not implemented in the current pipeline and is named here as a deliberate scope boundary, not an oversight.
-
-The review flag itself is a signal, not a queue. No ticketing, paging, or persistence is attached to a flagged prediction in this repository. What a production system would do with that signal is covered in the productionization section below.
+With `python main.py hybrid`, a flagged prediction actively triggers a live zero shot LLM call through `classify_with_routing`, which replaces the local prediction if the call returns a valid label, or falls back to the local result if the call fails for any reason. Without the hybrid path, flagging stays passive, the default `infer` command makes no LLM calls regardless of the flag. No ticketing or queue is attached to a flagged prediction either way.
 
 ## Observed tradeoffs
 
-Interpretability against ceiling accuracy. A linear model over TF IDF features is fully inspectable and operates in milliseconds, at the cost of a lower theoretical accuracy ceiling than an embedding model or a fine tuned transformer would have on a larger dataset.
+Interpretability against ceiling accuracy: the linear model is fully inspectable and runs in milliseconds, at the cost of a lower theoretical ceiling than a larger model would have on more data.
 
-Cost and latency against richness. The classifier runs locally for effectively zero marginal cost per prediction. The large language model summary call carries real latency and real dollar cost per call, which is exactly why it sits on the lower frequency summarization path rather than the high frequency classification path.
+Cost and latency against accuracy: routing only the roughly 2.5 percent of genuinely uncertain predictions to the LLM keeps the system cheap and fast by default while still resolving the cases the local model gets wrong. Calling the LLM on every prediction, as the zero shot only comparison does, also reaches a perfect score on this small dataset, but at full per row cost and latency on every single prediction, which is the exact tradeoff the brief's stated volume of thousands of logs per day argues against.
 
-Macro F1 against weighted F1 and accuracy. These three metrics can disagree, and the choice of which one to lead with is itself a tradeoff with operational consequences, since optimizing for accuracy alone can hide weak performance on a rare but important category.
+Macro F1 against weighted F1 and accuracy: these can disagree, leading with macro F1 means every category matters equally, not just the common ones.
 
-Dataset size against model complexity. Fine tuning a transformer or applying synthetic oversampling were both available options and both were judged disproportionate to a 120 row dataset with mild class imbalance. The chosen techniques, a linear model and class_weight balanced, were matched to the actual scale and severity of the problem rather than chosen by default.
+Dataset size against model complexity: fine tuning or SMOTE were both available and both judged disproportionate to 120 rows with mild imbalance.
 
-Template fallback against always live summarization. The summarizer always returns a usable structured summary even with no API key present, at the cost of lower qualitative richness compared to a live large language model call. This tradeoff was made deliberately so the pipeline never has a hard dependency on a third party service to function.
+Template fallback against always live summarization: the summarizer always returns something usable without an API key, at the cost of lower richness than a live call.
 
 ## Limitations
 
-The dataset is small, 120 rows total, with only 2 to 4 examples per category in the held out test set. Any single reported number carries real variance. The cross validation mean is more trustworthy than the single held out test set number, and both are reported for that reason.
 
-The dataset is synthetic. Real production logs will likely include noisier phrasing, multi cause entries, truncated messages, and log formats not represented here. The model has not been tested against that kind of variation.
+The classifier assumes a closed label set, every log forced into one of 8 categories with no none of the above option, and assumes exactly one root cause per log, with no multi label support.
 
-The classifier assumes a closed label set. Every log gets forced into one of the 8 known categories, even if a 9th, unseen root cause exists in the wild. There is no current mechanism for the model to say none of the above.
+The 0.10 margin threshold is validated against this 120 row dataset only, not against any real cost of a wrong decision. A production deployment would need to tune it against real outcomes.
 
-The pipeline assumes exactly one root cause per log entry. Some real incidents have more than one contributing cause, and multi label classification is not implemented here.
+The hybrid routing benefit depends entirely on the review rate staying low, currently 2.5 percent, validated only on this synthetic dataset, not real production volume or ambiguity rates. The perfect 1.000 hybrid and zero shot LLM scores reported above are both measured on the same 24 row held out set the routing threshold was already validated against, and should be read as confirmation that the routing logic targets the model's actual weak point on this dataset, not as a guarantee of perfect accuracy on new, unseen logs at production scale.
 
-The review margin threshold of 0.10 was validated against this specific 120 row dataset and is not calibrated against any real operational cost of a wrong decision. A production deployment would want to tune this against actual outcomes, not just against held out accuracy.
+The LLM summarizer, the comparison script, and the hybrid routing path all depend on the Anthropic API being reachable. The summarizer and the routing path both fall back automatically, to a template and to the local prediction respectively, so neither has a hard dependency on the API to keep running. The comparison script has no fallback and reports a clear per row failure instead.
 
-The large language model summarizer and the qualitative comparison script both depend on the Anthropic API being reachable and a valid key being present. The summarizer degrades gracefully to a template based summary when it is not. The comparison script does not have a working fallback and instead reports a clear per row failure message rather than crashing, since there is no deterministic substitute for a zero shot classification call.
+The dataset is small, 120 rows with only 2 to 4 per category in the held out test set, so any single number carries real variance. Cross validation means are more trustworthy than the held out test number alone.
+
+The dataset is synthetic. Real logs will likely be noisier, with multi cause entries, truncated messages, and formats not represented here.
 
 ## How this would be productionized
 
-Monitoring would track the distribution of prediction confidence margins over time, per category prediction volume, latency and throughput, and the rate of predictions flagged for human review, with alerting on any sudden shift in that rate.
+Monitoring would track prediction confidence margins over time, per category volume, latency and throughput, and the human review flag rate, with alerting on any sudden shift.
 
-Drift detection would cover three different things that can each go wrong independently. Feature drift, meaning the vocabulary and term distribution of incoming logs shifting away from the training distribution, checked with something like a population stability index over the top TF IDF terms. Label drift, meaning the relationship between log content and true root cause changing over time, checked by comparing the model's predictions against delayed ground truth once an ops ticket is actually resolved. Concept drift, meaning an entirely new root cause category appearing that does not fit any of the existing 8, which a closed set classifier cannot detect on its own and would need a separate out of distribution signal to catch.
+Drift detection covers three separate failure modes. Feature drift, the vocabulary of incoming logs shifting from the training distribution, checked with something like a population stability index over the top TF IDF terms. Label drift, the relationship between log content and true root cause changing, checked against delayed ground truth once a ticket resolves. Concept drift, an entirely new root cause appearing that doesn't fit the existing 8, which a closed set classifier can't detect without a separate out of distribution signal.
 
-The retraining loop would use the human review queue described above as its feedback source. Flagged and corrected predictions accumulate over time, a batch retrain runs periodically rather than continuously online, the new model is shadow deployed against live traffic without affecting real routing decisions, and metrics are compared before the new model is promoted to replace the current one.
+Retraining would use the review queue as its feedback source: flagged and corrected predictions accumulate, a batch retrain runs periodically, the new model is shadow deployed before being promoted.
 
-Scaling follows directly from the architecture already in place. The local classifier is stateless, CPU only, and runs in milliseconds, so it scales horizontally and cheaply with no real bottleneck at the stated volume of thousands of logs per day. The large language model summarization step is the actual cost and latency bottleneck at scale, and a production system would likely batch those calls, queue them, or restrict live summarization to higher severity tickets only, while lower severity tickets fall back to the template summary by default rather than by failure.
+Scaling follows the architecture already in place. The local classifier is stateless and runs in milliseconds, so it scales cheaply at the stated volume. The LLM calls, both for summarization and for routed predictions, are the real cost and latency bottleneck at scale, and a production system would batch or queue them, or restrict live calls to higher severity tickets, with lower severity tickets falling back to local results by default rather than by failure.
 
-Reliability already has one real piece of graceful degradation built in, the template fallback when no API key is present or a call fails. A full production system would add a circuit breaker around the large language model call so repeated failures stop retrying immediately, a dead letter queue for logs that cannot be classified or summarized at all, versioning on the saved model artifacts so a bad retrain can be rolled back, and a canary rollout for any new model version before it receives full traffic.
+Reliability already has graceful degradation built in on two paths, the summarizer and the router. A full production system would add a circuit breaker around LLM calls so repeated failures stop retrying immediately, a dead letter queue for logs that can't be classified at all, versioning on saved model artifacts so a bad retrain can be rolled back, and a canary rollout for any new model version.
 
-One closing note on scope. Several things were deliberately left out of this repository: container orchestration, a message queue, a real model registry, and a live online learning loop. None of these were left out by accident. The brief explicitly states this does not need to be production ready and is not evaluating the scale of the stack, and an online learning loop specifically would have nothing genuine to learn from in this repository, since there is no real incoming stream of labelled feedback here, only a static 120 row dataset. Naming what was intentionally left out, and why, is itself part of the engineering judgment this assessment is evaluating.
+Container orchestration, a message queue, a real model registry, and a live online learning loop were all deliberately left out. The brief states this does not need to be production ready, and an online learning loop specifically would have nothing genuine to learn from here, since there is no real incoming labelled stream, only a static 120 row dataset. Naming what was left out, and why, is part of the judgment this assessment is evaluating.

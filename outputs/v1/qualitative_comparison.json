@@ -1,6 +1,7 @@
 [
   {
     "log_message": "CRITICAL [vpc-gateway] Packet loss 97% detected on internal network segment. Alert triggered.",
+    "true_label": "RC-08",
     "local_model": {
       "label": "RC-07",
       "confidence": 0.156,
@@ -19,13 +20,16 @@
         }
       ]
     },
+    "local_model_correct": false,
     "zero_shot_llm": {
       "label": "RC-08",
-      "reasoning": "The log explicitly reports 97% packet loss on an internal network segment, which is a clear network/connectivity issue matching the definition of RC-08."
-    }
+      "reasoning": "The log explicitly reports 97% packet loss on an internal network segment, which is a direct network/connectivity issue involving degraded communication between hosts."
+    },
+    "zero_shot_llm_correct": true
   },
   {
     "log_message": "ERROR [log-aggregator] Disk write failed: volume /data at 87% capacity. Dropping logs.",
+    "true_label": "RC-07",
     "local_model": {
       "label": "RC-06",
       "confidence": 0.1589,
@@ -44,13 +48,16 @@
         }
       ]
     },
+    "local_model_correct": false,
     "zero_shot_llm": {
       "label": "RC-07",
-      "reasoning": "The disk volume is approaching full capacity at 87%, causing write failures and dropped logs, which is a classic case of resource exhaustion (disk space)."
-    }
+      "reasoning": "The disk volume reaching 87% capacity and causing write failures indicates the system is running out of disk space, which is a resource exhaustion condition."
+    },
+    "zero_shot_llm_correct": true
   },
   {
     "log_message": "ERROR [batch-processor] External API rate cap reached mid-batch. Processed 5/1315 records.",
+    "true_label": "RC-04",
     "local_model": {
       "label": "RC-07",
       "confidence": 0.1681,
@@ -69,13 +76,16 @@
         }
       ]
     },
+    "local_model_correct": false,
     "zero_shot_llm": {
       "label": "RC-04",
-      "reasoning": "The log explicitly states that an external API rate cap was reached, indicating the batch processor exceeded the allowed request threshold for the downstream service mid-execution."
-    }
+      "reasoning": "The log explicitly states that an external API rate cap was reached during batch processing, indicating the request volume exceeded the allowed threshold for that external service."
+    },
+    "zero_shot_llm_correct": true
   },
   {
     "log_message": "WARN [health-checker] data-pipeline health endpoint unreachable: connection timed out after 24444ms.",
+    "true_label": "RC-08",
     "local_model": {
       "label": "RC-08",
       "confidence": 0.291,
@@ -94,13 +104,16 @@
         }
       ]
     },
+    "local_model_correct": true,
     "zero_shot_llm": {
       "label": "RC-08",
-      "reasoning": "The health endpoint being unreachable due to a connection timeout indicates a network or connectivity issue preventing the health-checker from reaching the data-pipeline host."
-    }
+      "reasoning": "The health endpoint is unreachable due to a connection timeout, indicating a network or connectivity issue preventing the health-checker from reaching the data-pipeline host."
+    },
+    "zero_shot_llm_correct": true
   },
   {
     "log_message": "ERROR [query-executor] Failed to acquire DB connection from pool: all 15 connections exhausted.",
+    "true_label": "RC-02",
     "local_model": {
       "label": "RC-02",
       "confidence": 0.3084,
@@ -119,9 +132,11 @@
         }
       ]
     },
+    "local_model_correct": true,
     "zero_shot_llm": {
       "label": "RC-02",
-      "reasoning": "The error indicates the application cannot establish a database connection because the connection pool is fully exhausted, preventing any new DB connections from being acquired within the allowed pool limits."
-    }
+      "reasoning": "The error indicates the application cannot obtain a database connection because the connection pool is fully exhausted, preventing any DB communication within the allowed resources \u2014 a database connection failure."
+    },
+    "zero_shot_llm_correct": true
   }
 ]

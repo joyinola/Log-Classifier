@@ -90,6 +90,105 @@ def print_classification_summary(results_df):
     print(f"\n{flagged_count}/{total} predictions flagged for human review (confidence below threshold)")
 
 
+def classify_with_routing(message, vectorizer, classifier, label_meta):
+    # deferred import avoids circular dependency since compare_llm imports from this module
+    from src.compare_llm import classify_with_zero_shot_llm
+
+    local_result = classify_log_entry(message, vectorizer, classifier)
+
+    if not local_result["needs_review"]:
+        return {**local_result, "routed_to": "local"}
+
+    llm_result = classify_with_zero_shot_llm(message, label_meta)
+
+    if llm_result["label"] is not None:
+        return {
+            "log_message": message,
+            "predicted_label": llm_result["label"],
+            "confidence": local_result["confidence"],
+            "needs_review": local_result["needs_review"],
+            "top_candidates": local_result["top_candidates"],
+            "llm_reasoning": llm_result["reasoning"],
+            "routed_to": "llm",
+        }
+
+    return {**local_result, "routed_to": "llm_failed_fallback_local"}
+
+
+def run_infer(input_message=None, filepath=None):
+    vectorizer, classifier = load_model()
+
+    if input_message:
+        result = classify_log_entry(input_message, vectorizer, classifier)
+        print(f"Predicted: {result['predicted_label']}  (confidence: {result['confidence']:.3f})")
+        print(f"Needs review: {result['needs_review']}")
+        print("Top candidates:", result["top_candidates"])
+
+    elif filepath:
+        df = load_log_messages_from_csv(filepath)
+        results = classify_batch(df["log_message"].tolist(), vectorizer, classifier)
+        results_df = results_to_dataframe(results)
+        print_classification_summary(results_df)
+
+    else:
+        print('Provide --input "<log message>" or --file <path.csv>')
+
+
+def run_hybrid_eval():
+    import json
+    import pandas as pd
+    from sklearn.metrics import accuracy_score, precision_recall_fscore_support, classification_report
+    from src.dataloader import load_label_metadata
+
+    if not config.ANTHROPIC_API_KEY:
+        print("Warning: ANTHROPIC_API_KEY not set. Flagged predictions will fall back to the "
+              "local model and appear as llm_failed_fallback_local in the routing breakdown.\n")
+
+    test_path = config.OUTPUTS_DIR / "held_out_test_set.csv"
+    if not test_path.exists():
+        print("No held-out test set found. Run `python main.py train` first.")
+        return
+
+    test_df = pd.read_csv(test_path)
+    label_meta = load_label_metadata()
+    vectorizer, classifier = load_model()
+
+    print(f"Running hybrid inference on {len(test_df)} held-out rows...\n")
+
+    y_true, y_pred = [], []
+    routing_counts = {}
+    for _, row in test_df.iterrows():
+        result = classify_with_routing(row["log_message"], vectorizer, classifier, label_meta)
+        y_true.append(row["root_cause_label"])
+        y_pred.append(result["predicted_label"])
+        routing_counts[result["routed_to"]] = routing_counts.get(result["routed_to"], 0) + 1
+
+    print("Routing breakdown:")
+    for dest, count in sorted(routing_counts.items()):
+        print(f"  {dest}: {count} / {len(test_df)}\n")
+
+    print(classification_report(y_true, y_pred, zero_division=0))
+
+    acc = accuracy_score(y_true, y_pred)
+    p_mac, r_mac, f1_mac, _ = precision_recall_fscore_support(y_true, y_pred, average="macro", zero_division=0)
+    p_w, r_w, f1_w, _ = precision_recall_fscore_support(y_true, y_pred, average="weighted", zero_division=0)
+
+    print(f"Overall accuracy:      {acc:.3f}")
+    print(f"Macro    P/R/F1:       {p_mac:.3f} / {r_mac:.3f} / {f1_mac:.3f}")
+    print(f"Weighted P/R/F1:       {p_w:.3f} / {r_w:.3f} / {f1_w:.3f}")
+
+    config.OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = config.OUTPUTS_DIR / "hybrid_results.json"
+    with open(out_path, "w") as f:
+        json.dump({
+            "routing_breakdown": routing_counts,
+            "metrics": {
+                "accuracy": float(acc),
+                "macro":    {"precision": float(p_mac), "recall": float(r_mac), "f1": float(f1_mac)},
+                "weighted": {"precision": float(p_w),   "recall": float(r_w),   "f1": float(f1_w)},
+            },
+        }, f, indent=2)
+    print(f"\nSaved -> {out_path}")
 
 
 def main():

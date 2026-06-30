@@ -4,7 +4,6 @@ evaluate, infer, summarize, compare) behind one command so the demo video
 is a handful of clean commands rather than a tour through source files.
 """
 import argparse
-import sys
 
 import config
 
@@ -20,74 +19,47 @@ def cmd_evaluate(args):
 
 
 def cmd_infer(args):
-    from src.infer import load_model, classify_log_entry, load_log_messages_from_csv, \
-        classify_batch, results_to_dataframe, print_classification_summary
-
-    vectorizer, classifier = load_model()
-
-    if args.input:
-        result = classify_log_entry(args.input, vectorizer, classifier)
-        print(f"Predicted: {result['predicted_label']}  (confidence: {result['confidence']:.3f})")
-        print(f"Needs review: {result['needs_review']}")
-        print("Top candidates:", result["top_candidates"])
-
-    elif args.file:
-        df = load_log_messages_from_csv(args.file)
-        results = classify_batch(df["log_message"].tolist(), vectorizer, classifier)
-        results_df = results_to_dataframe(results)
-        print_classification_summary(results_df)
-
-    else:
-        print("Provide --input \"<log message>\" or --file <path.csv>")
+    from src.infer import run_infer
+    run_infer(input_message=args.input, filepath=args.file)
 
 
 def cmd_summarize(args):
-    from src.infer import load_model, classify_log_entry
-    from src.dataloader import load_label_metadata
-    from src.summarizer import summarize
-    from src.utils import format_summary_for_display
-
-    vectorizer, classifier = load_model()
-    classification_result = classify_log_entry(args.input, vectorizer, classifier)
-    label_meta = load_label_metadata()
-
-    print(f"Predicted root cause: {classification_result['predicted_label']}  "
-          f"(confidence: {classification_result['confidence']:.3f})\n")
-
-    summary = summarize(args.input, classification_result, label_meta)
-    print(format_summary_for_display(summary))
+    from src.summarizer import run_summarize
+    run_summarize(args.input)
 
 
 def cmd_compare(args):
-    if not config.ANTHROPIC_API_KEY:
-        print("No ANTHROPIC_API_KEY set — the qualitative comparison requires a live LLM call "
-              "and has no offline fallback (unlike the summarizer). Set ANTHROPIC_API_KEY and re-run.")
-        return
-    from src.compare_llm import run_comparison
-    run_comparison()
+    from src.compare_llm import run_three_way_comparison
+    run_three_way_comparison()
+
+
+def cmd_hybrid(args):
+    infer_msg = getattr(args, "infer", None)
+    if infer_msg:
+        from src.summarizer import run_hybrid_infer
+        run_hybrid_infer(infer_msg)
+    else:
+        from src.infer import run_hybrid_eval
+        run_hybrid_eval()
 
 
 def cmd_demo(args):
-    print("=" * 70)
-    print("DEMO — full pipeline walkthrough")
-    print("=" * 70)
-
+    sample_message = (
+        "ERROR [query-executor] Failed to acquire DB connection from pool: "
+        "all 15 connections exhausted."
+    )
     print("\n[1/4] Training the model...\n")
     cmd_train(args)
 
     print("\n[2/4] Evaluating against the held-out test set...\n")
     cmd_evaluate(args)
 
-    sample_message = (
-        "ERROR [query-executor] Failed to acquire DB connection from pool: "
-        "all 15 connections exhausted."
-    )
     print(f"\n[3/4] Running inference on a sample log message:\n  \"{sample_message}\"\n")
     args.input = sample_message
     args.file = None
     cmd_infer(args)
 
-    print(f"\n[4/4] Generating a structured summary for the same message:\n")
+    print("\n[4/4] Generating a structured summary for the same message:\n")
     cmd_summarize(args)
 
     print("\nDemo complete.")
@@ -109,9 +81,13 @@ def build_parser():
     summarize_parser = subparsers.add_parser("summarize", help="Classify and summarize a log message")
     summarize_parser.add_argument("--input", type=str, required=True, help="A single log message")
 
-    subparsers.add_parser("compare", help="Run the qualitative local-model vs zero-shot-LLM comparison")
+    subparsers.add_parser("compare", help="Three-way metrics comparison: local model vs zero-shot LLM vs hybrid routing")
 
-    demo_parser = subparsers.add_parser("demo", help="Run train -> evaluate -> infer -> summarize in sequence")
+    hybrid_parser = subparsers.add_parser("hybrid", help="Run classify_with_routing on the held-out test set and report its metrics")
+    hybrid_parser.add_argument("--infer", type=str, metavar="LOG_MESSAGE",
+                               help="Classify and summarize a single log message using the hybrid routing pipeline")
+
+    subparsers.add_parser("demo", help="Run train -> evaluate -> infer -> summarize in sequence")
 
     return parser
 
@@ -121,12 +97,13 @@ def main():
     args = parser.parse_args()
 
     commands = {
-        "train": cmd_train,
+        "train":    cmd_train,
         "evaluate": cmd_evaluate,
-        "infer": cmd_infer,
+        "infer":    cmd_infer,
         "summarize": cmd_summarize,
-        "compare": cmd_compare,
-        "demo": cmd_demo,
+        "compare":  cmd_compare,
+        "hybrid":   cmd_hybrid,
+        "demo":     cmd_demo,
     }
 
     commands[args.command](args)

@@ -1,0 +1,19 @@
+{
+  "routing_breakdown": {
+    "local": 21,
+    "llm": 3
+  },
+  "metrics": {
+    "accuracy": 1.0,
+    "macro": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "weighted": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    }
+  }
+}
