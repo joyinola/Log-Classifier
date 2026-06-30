@@ -2,6 +2,10 @@
 
 A lightweight AI pipeline that classifies system error logs into predefined root cause categories, generates a structured summary for each log, and reports evaluation metrics. Built for an operations team that receives thousands of error logs daily and currently investigates them manually.
 
+## Demo
+
+[Watch the demo](https://drive.google.com/file/d/1VfqjAgmmp7No9litfZoaib5hXF8lG_ep/view?usp=sharing)
+
 ## Architecture
 
 ```mermaid
@@ -99,7 +103,7 @@ class_weight balanced handles the mild 1.5x class imbalance with no added comple
 
 A hybrid routing layer sits on top of the classifier, available via `python main.py hybrid`. The default `infer` path always returns the local model's prediction directly, with no LLM call. The hybrid path runs `classify_with_routing`, which returns the local prediction unchanged when the confidence margin between the top two candidates is at or above 0.10, and escalates to a live zero shot LLM call only when that margin falls below 0.10, the same threshold used for human review flagging.
 
-On the full 24 row held out test set, the local model is correct on 21 rows and wrong on 3. The hybrid run flags exactly those same 3 rows for escalation, the LLM resolves all 3 correctly, and the hybrid result is therefore a perfect score across accuracy, macro precision, macro recall, and macro F1 on this set. That perfect score should be read carefully: it largely confirms that the routing logic correctly targets the rows the local model actually gets wrong on this dataset, and is not proof that the system would score 1.000 on new, unseen logs. The more transferable evidence is the routing decision itself, the same 3 to 5 lowest confidence rows are consistently and independently identified as the model's weak point across the cross validation results, the held out test set, and the qualitative comparison script, and a zero shot LLM correctly resolves every one of them, including one case where the correct label did not appear anywhere in the local model's top 3 candidates at all.
+On the full 24 row held out test set, the local model is correct on 21 rows and wrong on 3. The hybrid run flags exactly those same 3 rows for escalation, the LLM resolves all 3 correctly, and the hybrid result is therefore a perfect score across accuracy, macro precision, macro recall, and macro F1 on this set. That perfect score should be read carefully: it largely confirms that the routing logic correctly targets the rows the local model actually gets wrong on this dataset, and is not proof that the system would score 1.000 on new, unseen logs. 
 
 A separate three way comparison, `python main.py compare`, runs the local model, the zero shot LLM alone, and the hybrid router across the same held out set side by side. The zero shot LLM alone also scores a perfect 1.000 across all four metrics on this 24 row set. This is informative but should not be read as the LLM being unconditionally better, it is evaluated here only on a 24 row dataset with lexically distinct categories, at full per row cost and latency, with no test of its behavior at the volume the brief actually describes, thousands of logs per day. The hybrid design exists specifically because that volume makes calling an LLM on every prediction impractical, the value of routing is paying for LLM accuracy only on the roughly 2.5 percent of predictions that need it.
 
