@@ -34,15 +34,22 @@ def get_top_k_candidates(probabilities, classes, k=3):
     return candidates
 
 
-def needs_human_review(confidence):
-    return confidence < config.CONFIDENCE_THRESHOLD
+# def needs_human_review(confidence):
+#     return confidence < config.CONFIDENCE_THRESHOLD
+
+def needs_human_review(probabilities, margin_threshold=None):
+    if margin_threshold is None:
+        margin_threshold = config.CONFIDENCE_MARGIN_THRESHOLD
+    sorted_probs = np.sort(probabilities)[::-1]
+    top_margin = sorted_probs[0] - sorted_probs[1]
+    return top_margin < margin_threshold
 
 def classify_log_entry(message, vectorizer, classifier):
     predicted_label, confidence, probabilities, classes = predict_single(
         message, vectorizer, classifier
     )
     top_candidates = get_top_k_candidates(probabilities, classes, k=3)
-    flagged = needs_human_review(confidence)
+    flagged = needs_human_review(probabilities)
 
     return {
         "log_message": message,

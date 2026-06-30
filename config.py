@@ -39,8 +39,8 @@ LOGREG_PARAMS = dict(
     random_state=RANDOM_SEED,
 )
 
-CONFIDENCE_THRESHOLD = 0.55  # predictions below this value are flagged for human review
-
+# CONFIDENCE_THRESHOLD = 0.55  # predictions below this value are flagged for human review
+CONFIDENCE_MARGIN_THRESHOLD = 0.10
  
 # LLM-powered summarizer
  
